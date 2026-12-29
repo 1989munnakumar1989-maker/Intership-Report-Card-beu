@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Internship Report Card</title>
+<meta name="claude:search" content="Students fill in their internship details, add a college logo and download a one-page internship report card as a PDF. Signature lines are included.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#eef1fb;--paper:#fff;--ink:#17233f;--line:#c9d2ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1524;--paper:#18213a;--ink:#e8edfa;--line:#2a3759}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1524;--paper:#18213a;--ink:#e8edfa;--line:#2a3759}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px}
+h1{margin:0 0 12px;font-size:1.6rem}
+label{display:block;font-weight:600;margin-top:10px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:#1c2b3a;color:#fff;font:inherit;font-weight:700}
+canvas{width:100%;height:auto;margin-top:16px;border:1px solid var(--line)}
+b{color:#d63a4a}
+#msg:not(:empty){background:#d63a4a;color:#fff;padding:12px;border-radius:8px;white-space:pre-line}
+[aria-invalid=true]{border:2px solid #d63a4a}
+[hidden]{display:none!important}
+body{background:var(--bg)}
+header{background:#1c2b3a;color:#fff;padding:22px 16px;border-bottom:4px solid #7d8b99}
+header h1,header p{max-width:920px;margin:0 auto}
+header p{color:#d5dde5;margin-top:4px}
+main{max-width:952px}
+fieldset{background:var(--paper);border:1px solid var(--line);border-radius:6px;margin:0 0 18px;padding:8px 18px 18px;min-width:0}
+legend{font-weight:700;font-size:1.1rem;padding:0 8px}
+label{font-size:.92rem}
+input,textarea,select{border-radius:4px;margin-top:4px;font-weight:400}
+input:focus,textarea:focus,select:focus{outline:2px solid #4a6b8c}
+#make,#save{display:block;max-width:320px;margin:14px auto;background:#1c2b3a;border:1px solid #7d8b99;border-radius:4px}
+canvas#c{display:block;max-width:640px;margin:16px auto}
+#c[hidden]{display:none}
+@media(min-width:640px){.two{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}.wide{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><h1>Internship Report Card</h1><p>Fill in your details and download a PDF. Fields marked <b>*</b> are required.</p></header>
+<main>
+<fieldset><legend>Documents</legend>
+<label>Your photo <b>*</b><input type="file" id="photo" accept="image/*"></label>
+<div id="crop" hidden>
+<canvas id="pv" width="240" height="310" aria-label="Cropped photo" style="width:150px;display:block"></canvas>
+<label>Zoom<input type="range" id="zoom" min="1" max="3" step="0.05" value="1"></label>
+<label>Move left or right<input type="range" id="px" min="0" max="1" step="0.01" value="0.5"></label>
+<label>Move up or down<input type="range" id="py" min="0" max="1" step="0.01" value="0.3"></label>
+</div>
+<label>Internship certificate photo (fills details for you)<input type="file" id="cert" accept="image/*"></label>
+<p id="certMsg" role="status"></p>
+<label>College logo<input type="file" id="logo" accept="image/*"></label>
+<img id="logoPv" alt="Round logo preview" width="100" height="100" hidden>
+</fieldset>
+<fieldset class="two"><legend>Student details</legend>
+<label class="wide">College name <b>*</b><input id="college" maxlength="70"></label>
+<label>Student name <b>*</b><input id="name" maxlength="40"></label>
+<label>Registration no. <b>*</b><input id="reg" maxlength="25"></label>
+<label>Branch <b>*</b><input id="branch" maxlength="40"></label>
+<label>Semester <b>*</b><select id="sem"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label>
+</fieldset>
+<fieldset class="two"><legend>Internship details</legend>
+<label>Company name <b>*</b><input id="company" maxlength="50"></label>
+<label>Internship role <b>*</b><input id="role" maxlength="40"></label>
+<label>Start date <b>*</b><input type="date" id="from"></label>
+<label>End date <b>*</b><input type="date" id="to"></label>
+<label class="wide">Work done <b>*</b><textarea id="work" rows="4" maxlength="400"></textarea></label>
+<label class="wide">Skills learned<textarea id="skills" rows="2" maxlength="160"></textarea></label>
+</fieldset>
+<p>Your cropped photo is checked by AI to catch wrong uploads.</p>
+<button id="make">Make report card</button>
+<canvas hidden id="c" width="1240" height="1754" aria-label="Report card preview"></canvas>
+<button id="save" hidden>Download PDF</button>
+<p id="msg" role="status"></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),c=$("c"),x=c.getContext("2d");
+let logo=null,downloads=null,pic=null,ai=null,version=0;
+const ready=window.claude?window.claude.use("sample").then(async a=>{if(a&&(await a.limits()).images)ai=a}).catch(()=>{}):Promise.resolve();
+function warn(t){$("msg").textContent=t;if(t)$("msg").scrollIntoView({block:"center"})}
+async function openImage(f,min){
+  if(!f.type.startsWith("image/"))throw "Wrong file. Upload a photo (JPG or PNG), not a document or video.";
+  if(f.size>10e6)throw "This file is too big. Use a photo under 10 MB.";
+  let b;try{b=await createImageBitmap(f)}catch{throw "This image could not be opened. Try a JPG or PNG."}
+  if(Math.min(b.width,b.height)<min)throw "This image is too small and will look blurred. Upload a clearer one.";
+  const t=document.createElement("canvas");t.width=t.height=32;const q=t.getContext("2d");q.fillStyle="#fff";q.fillRect(0,0,32,32);q.drawImage(b,0,0,32,32);
+  const d=q.getImageData(0,0,32,32).data,l=[];for(let i=0;i<d.length;i+=4)l.push((d[i]+d[i+1]+d[i+2])/3);
+  const avg=l.reduce((a,n)=>a+n,0)/l.length;
+  if(min>=200&&avg<35)throw "This photo is too dark. Take it again in good light.";
+  if(Math.max(...l)-Math.min(...l)<15)throw "This image looks blank. Upload the correct one.";
+  return b;
+}
+let certImg=null;
+function roundLogo(img){
+  const k=Math.min(1,800/Math.max(img.width,img.height)),s=document.createElement("canvas");
+  s.width=Math.max(1,Math.round(img.width*k));s.height=Math.max(1,Math.round(img.height*k));
+  const q=s.getContext("2d");q.drawImage(img,0,0,s.width,s.height);
+  const d=q.getImageData(0,0,s.width,s.height).data;
+  let l=s.width,t=s.height,r=-1,b=-1;
+  for(let y=0;y<s.height;y++)for(let px=0;px<s.width;px++){
+    const i=(y*s.width+px)*4;
+    if(d[i+3]>20&&(d[3]<20||Math.abs(d[i]-d[0])+Math.abs(d[i+1]-d[1])+Math.abs(d[i+2]-d[2])>40)){l=Math.min(l,px);r=Math.max(r,px);t=Math.min(t,y);b=Math.max(b,y)}
+  }
+  if(r<l){l=t=0;r=s.width-1;b=s.height-1}
+  const w=r-l+1,h=b-t+1,o=document.createElement("canvas");o.width=o.height=320;
+  const g=o.getContext("2d");g.beginPath();g.arc(160,160,160,0,7);g.clip();g.fillStyle="#fff";g.fillRect(0,0,320,320);
+  const z=w/h>0.85&&w/h<1.18?320/Math.min(w,h):290/Math.hypot(w,h);
+  g.drawImage(s,l,t,w,h,160-w*z/2,160-h*z/2,w*z,h*z);
+  return o;
+}
+function problems(){
+  const bad=[],flag=(id,m)=>{bad.push(m);$(id).setAttribute("aria-invalid","true")};
+  document.querySelectorAll("[aria-invalid]").forEach(e=>e.removeAttribute("aria-invalid"));
+  if(!pic)flag("photo","Upload your photo.");
+  [["college","College name"],["name","Student name"],["branch","Branch"],["company","Company name"],["role","Internship role"]].forEach(([i,n])=>{
+    if(v(i).length<2)flag(i,n+": fill it in properly.");
+    else if(!/\p{L}/u.test(v(i)))flag(i,n+": numbers or symbols alone are not allowed.");
+  });
+  if(v("name")&&/[^\p{L}\p{M} .'’-]/u.test(v("name")))flag("name","Student name should contain letters only.");
+  if(!/^\d{8,15}$/.test(v("reg")))flag("reg","Registration no. should be 8 to 15 digits, with no spaces or letters.");
+  if(!v("from"))flag("from","Choose the start date.");
+  if(!v("to"))flag("to","Choose the end date.");
+  else if(v("from")&&v("to")<=v("from"))flag("to","End date must be after the start date.");
+  if(v("work").length<30)flag("work","Work done: write at least one full sentence (30 letters or more).");
+  return bad;
+}
+function crop(){
+  if(!pic)return;
+  const q=$("pv").getContext("2d"),z=+$("zoom").value,h=Math.min(pic.height,pic.width*310/240)/z,w=h*240/310;
+  q.fillStyle="#fff";q.fillRect(0,0,240,310);
+  q.drawImage(pic,(pic.width-w)*$("px").value,(pic.height-h)*$("py").value,w,h,0,0,240,310);
+}
+const v=id=>$(id).value.trim();
+const day=d=>d?d.split("-").reverse().join("/"):"";
+function text(t,px,y,size,opt={}){
+  x.font=`${opt.bold?"bold ":""}${size}px Georgia,serif`;x.fillStyle=opt.color||"#17233f";x.textAlign=opt.align||"left";
+  x.fillText(t,px,y,opt.max||1060);
+}
+function wrap(t,y,limit){
+  x.font="26px Georgia,serif";let line="",n=0;
+  const out=()=>{if(n<limit&&line)text(line,90,y+n*38,26);n++;line=""};
+  for(const para of t.split("\n")){
+    for(let w of para.split(" ")){
+      while(x.measureText(w).width>1060){let i=w.length;while(x.measureText(w.slice(0,i)).width>1060)i--;if(line)out();line=w.slice(0,i);out();w=w.slice(i)}
+      if(line&&x.measureText(line+" "+w).width>1060)out();
+      line+=(line?" ":"")+w;
+    }
+    out();
+  }
+  return n<=limit;
+}
+function box(px,y,w,h){x.strokeStyle="#c5ccd3";x.lineWidth=2;x.strokeRect(px,y,w,h)}
+function draw(){
+  x.fillStyle="#ffffff";x.fillRect(0,0,1240,1754);
+  const g=x.createLinearGradient(0,0,1240,0);g.addColorStop(0,"#1c2b3a");g.addColorStop(1,"#1c2b3a");
+  x.fillStyle=g;x.fillRect(30,30,1180,320);
+  x.fillStyle="#7d8b99";x.fillRect(30,350,1180,10);
+  x.strokeStyle="#1c2b3a";x.lineWidth=12;x.strokeRect(30,30,1180,1694);
+  x.strokeStyle="#7d8b99";x.lineWidth=3;x.strokeRect(48,48,1144,1658);
+  if(logo)x.drawImage(logo,540,55,160,160);
+  text(v("college"),620,285,44,{bold:true,align:"center",color:"#fff"});
+  text("Internship Report Card",620,415,44,{bold:true,align:"center",color:"#1c2b3a"});
+  const band=(t,y)=>{x.fillStyle="#1c2b3a";x.fillRect(90,y,1060,46);text(t,110,y+32,26,{bold:true,color:"#fff"})};
+  const rows=(list,y,w)=>list.forEach(([k,val],i)=>{
+    const t=y+i*56;x.fillStyle="#f3f5f7";x.fillRect(90,t,280,56);box(90,t,280,56);box(370,t,w,56);text(k,110,t+37,26,{bold:true});text(val,392,t+37,26,{max:w-40});
+  });
+  band("Student Details",445);
+  rows([["Name",v("name")],["Registration no.",v("reg")],["Branch",v("branch")],["Semester",v("sem")]],505,510);
+  if(pic){x.drawImage($("pv"),915,505,235,304);x.strokeStyle="#7d8b99";x.lineWidth=3;x.strokeRect(915,505,235,304)}
+  band("Internship Details",835);
+  rows([["Company",v("company")],["Role",v("role")],["Duration",day(v("from"))+" to "+day(v("to"))]],895,780);
+  band("Work Done",1085);const a=wrap(v("work"),1170,7);
+  band("Skills Learned",1430);const b=wrap(v("skills")||"Not mentioned",1515,3);
+  $("msg").textContent=a&&b?"":"Some text does not fit on the card. Please shorten it.";
+  ["Student","Company mentor","Head of department"].forEach((k,i)=>text(k,230+i*390,1650,26,{align:"center"}));
+  [0,1,2].forEach(i=>box(100+i*390,1612,260,0));
+  text("Details filled in by the student. Valid only after verification and signatures.",620,1700,20,{align:"center"});
+}
+document.querySelector("main").addEventListener("input",()=>{version++;crop();c.hidden=$("save").hidden=true;$("msg").textContent=""});
+$("photo").onchange=async()=>{
+  const f=$("photo").files[0];pic=null;$("crop").hidden=true;
+  if(!f)return;
+  try{const img=await openImage(f,200);if($("photo").files[0]!==f)return;pic=img}catch(e){$("photo").value="";warn(e);return}
+  $("zoom").value=1;$("px").value=.5;$("py").value=.3;$("crop").hidden=false;crop();
+};
+$("make").onclick=async()=>{
+  const bad=problems();
+  if(bad.length){warn("Please correct:\n• "+bad.join("\n• "));return}
+  await ready;
+  if(ai){
+    const at=version;$("make").disabled=true;$("make").textContent="Checking photo…";
+    try{
+      crop();const blob=await new Promise(r=>$("pv").toBlob(r,"image/jpeg",.85));
+      const r=await ai.json('Check whether this image is suitable as a student ID photo: a real photograph of exactly one person, face clearly visible and not cut off. Do not identify anyone. Reply only with JSON: {"ok":true or false,"reason":"short simple English reason"}',{images:[blob],cache:false});
+      if(r.ok===false){warn("Wrong photo: "+r.reason);return}
+    }catch{}
+    finally{$("make").disabled=false;$("make").textContent="Make report card"}
+    if(at!==version)return;
+  }
+  crop();c.hidden=false;draw();$("save").hidden=!downloads;
+  if(!downloads)$("msg").textContent="Download is not available in this view.";
+  c.scrollIntoView();
+};
+$("logo").onchange=async()=>{
+  const f=$("logo").files[0];logo=null;$("logoPv").hidden=true;c.hidden=$("save").hidden=true;
+  if(f)try{logo=roundLogo(await openImage(f,60));$("logoPv").src=logo.toDataURL();$("logoPv").hidden=false}catch(e){$("logo").value="";warn(e)}
+};
+$("cert").onchange=async()=>{
+  const f=$("cert").files[0],say=t=>$("certMsg").textContent=t;
+  say("");certImg=null;if(!f)return;
+  try{
+    const img=await openImage(f,400);
+    await ready;
+    if(!ai){certImg=img;say("Certificate will be added as page 2. Auto-fill is not available here, so please type the details.");return}
+    say("Reading certificate…");
+    const k=Math.min(1,1600/Math.max(img.width,img.height)),t=document.createElement("canvas");
+    t.width=img.width*k;t.height=img.height*k;t.getContext("2d").drawImage(img,0,0,t.width,t.height);
+    const blob=await new Promise(r=>t.toBlob(r,"image/jpeg",.85));
+    const r=await ai.json('If this image is an internship certificate or letter, copy only what is clearly written on it. Never guess. Reply only with JSON: {"isCertificate":true or false,"name":"","college":"","reg":"","branch":"","company":"","role":"","from":"YYYY-MM-DD","to":"YYYY-MM-DD","work":""}. Use an empty string for anything not written.',{images:[blob],cache:false});
+    if($("cert").files[0]!==f)return;
+    if(!r.isCertificate){$("cert").value="";say("");warn("Wrong upload: this does not look like an internship certificate.");return}
+    const differ=[];
+    certImg=img;
+    for(const i of ["name","college","reg","branch","company","role","from","to","work"]){
+      const val=String(r[i]||"").trim();if(!val)continue;
+      if(!v(i))$(i).value=val;
+      else if(i!=="work"&&v(i).toLowerCase()!==val.toLowerCase())differ.push(i+": certificate says "+val);
+    }
+    c.hidden=$("save").hidden=true;version++;
+    say("Empty fields were filled from the certificate. Please check every one.");
+    if(differ.length)warn("These do not match your certificate:\n• "+differ.join("\n• "));
+  }catch(e){certImg=$("cert").files[0]===f&&typeof e!=="string"?await createImageBitmap(f).catch(()=>null):null;say(certImg?"Certificate will be added as page 2.":"");warn(typeof e==="string"?e:"The certificate could not be read. Please type the details.")}
+};
+$("save").onclick=async()=>{
+  try{
+    const pdf=new jspdf.jsPDF({unit:"mm",format:"a4"});
+    pdf.addImage(c.toDataURL("image/jpeg",.95),"JPEG",0,0,210,297);
+    if(certImg){
+      const k=Math.min(1,2000/Math.max(certImg.width,certImg.height)),t=document.createElement("canvas");
+      t.width=certImg.width*k;t.height=certImg.height*k;
+      const q=t.getContext("2d");q.fillStyle="#fff";q.fillRect(0,0,t.width,t.height);q.drawImage(certImg,0,0,t.width,t.height);
+      pdf.addPage("a4",t.width>t.height?"landscape":"portrait");
+      const W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight(),z=Math.min((W-20)/t.width,(H-20)/t.height);
+      pdf.addImage(t.toDataURL("image/jpeg",.92),"JPEG",(W-t.width*z)/2,(H-t.height*z)/2,t.width*z,t.height*z);
+    }
+    await downloads.save({filename:"internship-report-card.pdf",data:pdf.output("blob")});
+    $("msg").textContent="";
+  }catch{warn("The PDF did not download. Tap the button to try again.")}
+};
+if(window.claude)window.claude.use("downloads").then(d=>{downloads=d;$("save").hidden=!d||c.hidden});
+</script>
+</body>
+</html>
